@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500">
+  <defs>
+    <linearGradient id="g_goi-cuon" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#15803D"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <pattern id="p_goi-cuon" width="32" height="32" patternUnits="userSpaceOnUse">
+      <circle cx="16" cy="16" r="1.5" fill="#D1FAE5" fill-opacity="0.22"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_goi-cuon)"/>
+  <rect width="800" height="500" fill="url(#p_goi-cuon)"/>
+  <circle cx="680" cy="100" r="170" fill="#D1FAE5" fill-opacity="0.12"/>
+  <circle cx="130" cy="430" r="140" fill="#000000" fill-opacity="0.1"/>
+  <rect x="295" y="75" width="210" height="210" rx="105" fill="#D1FAE5" fill-opacity="0.95"/>
+  <text x="400" y="210" font-size="112" text-anchor="middle" font-family="Segoe UI Emoji, Apple Color Emoji, Noto Color Emoji, sans-serif">🥗</text>
+  <text x="400" y="360" font-size="44" font-weight="800" text-anchor="middle" fill="#FFFFFF" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif" letter-spacing="1.5">GỎI CUỐN</text>
+  <text x="400" y="405" font-size="24" font-weight="500" text-anchor="middle" fill="#D1FAE5" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Tôm thịt thanh mát</text>
+</svg>

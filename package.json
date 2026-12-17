@@ -1,0 +1,13 @@
+{
+  "name": "so-tay-cong-thuc",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sổ tay công thức nấu ăn - MERN Stack (MongoDB, Express, React, Node.js)",
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "seed": "npm --prefix server run seed",
+    "build:client": "npm --prefix client run build"
+  }
+}

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <linearGradient id="sg_step-prep" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E3A8A"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" rx="16" fill="url(#sg_step-prep)"/>
+  <circle cx="150" cy="180" r="82" fill="#DBEAFE" fill-opacity="0.92"/>
+  <text x="150" y="206" font-size="78" text-anchor="middle" font-family="Segoe UI Emoji, Apple Color Emoji, Noto Color Emoji, sans-serif">🔪</text>
+  <text x="270" y="168" font-size="34" font-weight="800" fill="#FFFFFF" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">BƯỚC SƠ CHẾ</text>
+  <text x="270" y="208" font-size="20" font-weight="500" fill="#DBEAFE" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Chuẩn bị nguyên liệu tươi sạch</text>
+</svg>
