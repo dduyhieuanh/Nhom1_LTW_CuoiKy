@@ -1,4 +1,5 @@
 import AppError from '../utils/AppError.js';
+import { MAX_IMAGE_SIZE_MB, MAX_UPLOAD_FILES } from './uploadMiddleware.js';
 
 export const notFoundHandler = (req, _res, next) => {
   next(new AppError(`Không tìm thấy đường dẫn: ${req.method} ${req.originalUrl}`, 404));
@@ -36,11 +37,27 @@ export const errorHandler = (err, _req, res, _next) => {
     statusCode = 401;
     message = 'Phiên đăng nhập đã hết hạn';
   } else if (err.name === 'MulterError') {
-    statusCode = 400;
-    message =
-      err.code === 'LIMIT_FILE_SIZE'
-        ? 'Kích thước ảnh tối đa là 5MB'
-        : 'Lỗi khi tải tệp ảnh lên';
+    const multerMessages = {
+      LIMIT_FILE_SIZE: {
+        status: 413,
+        message: `Kích thước ảnh vượt quá giới hạn cho phép (tối đa ${MAX_IMAGE_SIZE_MB}MB)`,
+      },
+      LIMIT_FILE_COUNT: {
+        status: 400,
+        message: `Chỉ được tải lên tối đa ${MAX_UPLOAD_FILES} ảnh mỗi lần`,
+      },
+      LIMIT_UNEXPECTED_FILE: {
+        status: 400,
+        message: 'Tên trường hoặc số lượng tệp không hợp lệ (dùng trường "image" hoặc "images")',
+      },
+      MISSING_FIELD_NAME: {
+        status: 400,
+        message: 'Thiếu tên trường tệp tải lên',
+      },
+    };
+    const mapped = multerMessages[err.code];
+    statusCode = mapped?.status || 400;
+    message = mapped?.message || `Lỗi khi tải tệp ảnh lên (${err.code})`;
   }
 
   const responseBody = {

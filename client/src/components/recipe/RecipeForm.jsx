@@ -1,5 +1,5 @@
-import { useState, useRef } from 'react';
-import { Upload, AlertCircle } from 'lucide-react';
+import { useState, useRef, useEffect } from 'react';
+import { Upload, AlertCircle, Image as ImageIcon, X, CheckCircle2 } from 'lucide-react';
 import Input from '../ui/Input';
 import Select from '../ui/Select';
 import Textarea from '../ui/Textarea';
@@ -8,11 +8,19 @@ import DynamicIngredientsInput, {
   createEmptyIngredient,
 } from './DynamicIngredientsInput';
 import DynamicStepsInput, { createEmptyStep } from './DynamicStepsInput';
-import { DIFFICULTY_OPTIONS } from '../../utils/constants';
-import { validateRecipeForm } from '../../utils/validators';
+import { DIFFICULTY_OPTIONS, IMAGE_UPLOAD_CONFIG } from '../../utils/constants';
+import { validateRecipeForm, validateImageFile } from '../../utils/validators';
 import { uploadService } from '../../services/uploadService';
-import { extractErrorMessage, getImageUrl } from '../../utils/formatters';
+import { extractErrorMessage, formatFileSize, getImageUrl } from '../../utils/formatters';
 import { useToast } from '../../context/ToastContext';
+
+const DEFAULT_UPLOAD_POLICY = {
+  allowedMimeTypes: IMAGE_UPLOAD_CONFIG.ALLOWED_MIME_TYPES,
+  allowedExtensions: IMAGE_UPLOAD_CONFIG.ALLOWED_EXTENSIONS,
+  allowedLabels: IMAGE_UPLOAD_CONFIG.ALLOWED_LABELS,
+  maxFileSizeBytes: IMAGE_UPLOAD_CONFIG.MAX_SIZE_BYTES,
+  maxFileSizeMB: IMAGE_UPLOAD_CONFIG.MAX_SIZE_MB,
+};
 
 const buildInitialState = (initialData) => {
   if (!initialData) {
@@ -65,8 +73,31 @@ const RecipeForm = ({
   const { showToast } = useToast();
   const [form, setForm] = useState(() => buildInitialState(initialData));
   const [errors, setErrors] = useState({});
+  const [uploadPolicy, setUploadPolicy] = useState(DEFAULT_UPLOAD_POLICY);
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadError, setUploadError] = useState('');
+  const [uploadedMeta, setUploadedMeta] = useState(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const coverInputRef = useRef(null);
   const errorBannerRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    uploadService
+      .getConfig()
+      .then((res) => {
+        if (active && res?.data) {
+          setUploadPolicy((prev) => ({ ...prev, ...res.data }));
+        }
+      })
+      .catch(() => {
+        // Fallback về cấu hình mặc định nếu không gọi được endpoint config
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const categoryOptions = categories.map((cat) => ({
     value: cat._id,
@@ -78,20 +109,63 @@ const RecipeForm = ({
     if (errors[field]) {
       setErrors((prev) => ({ ...prev, [field]: '' }));
     }
+    if (field === 'imageUrl') {
+      setUploadError('');
+    }
   };
 
   const handleCoverUpload = async (file) => {
     if (!file) return;
+
+    setUploadError('');
+    const validationError = validateImageFile(file, uploadPolicy);
+    if (validationError) {
+      setUploadError(validationError);
+      showToast(validationError, 'error');
+      if (coverInputRef.current) coverInputRef.current.value = '';
+      return;
+    }
+
     setUploadingCover(true);
+    setUploadProgress(0);
     try {
-      const res = await uploadService.uploadImage(file);
+      const res = await uploadService.uploadImage(file, {
+        onProgress: (percent) => setUploadProgress(percent),
+      });
       handleFieldChange('imageUrl', res.data.url);
-      showToast('Đã tải ảnh đại diện món ăn', 'success');
+      setUploadedMeta({
+        originalName: res.data.originalName || file.name,
+        format: res.data.format || '',
+        sizeFormatted: res.data.sizeFormatted || formatFileSize(file.size),
+      });
+      showToast('Đã tải ảnh đại diện món ăn thành công', 'success');
     } catch (err) {
-      showToast(extractErrorMessage(err), 'error');
+      const message = extractErrorMessage(err);
+      setUploadError(message);
+      showToast(message, 'error');
     } finally {
       setUploadingCover(false);
+      setUploadProgress(0);
+      if (coverInputRef.current) coverInputRef.current.value = '';
     }
+  };
+
+  const handleDropCover = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    if (uploadingCover) return;
+    const file = e.dataTransfer?.files?.[0];
+    if (file) {
+      handleCoverUpload(file);
+    }
+  };
+
+  const handleClearCover = () => {
+    handleFieldChange('imageUrl', '');
+    setUploadedMeta(null);
+    setUploadError('');
+    if (coverInputRef.current) coverInputRef.current.value = '';
   };
 
   const handleSubmit = async (e) => {
@@ -129,6 +203,13 @@ const RecipeForm = ({
   };
 
   const hasErrors = Object.keys(errors).length > 0;
+  const acceptedLabels = (uploadPolicy.allowedLabels || IMAGE_UPLOAD_CONFIG.ALLOWED_LABELS).join(
+    ', '
+  );
+  const acceptAttr = [
+    ...(uploadPolicy.allowedMimeTypes || IMAGE_UPLOAD_CONFIG.ALLOWED_MIME_TYPES),
+    ...(uploadPolicy.allowedExtensions || IMAGE_UPLOAD_CONFIG.ALLOWED_EXTENSIONS),
+  ].join(',');
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-8">
@@ -230,40 +311,175 @@ const RecipeForm = ({
           />
         </div>
 
-        <div className="md:col-span-2 space-y-2">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-            <div className="flex-1">
-              <Input
-                id="recipe-imageUrl"
-                name="imageUrl"
-                label="Ảnh đại diện món ăn (URL hoặc tải ảnh)"
-                placeholder="/images/pho-bo.svg hoặc https://..."
-                value={form.imageUrl}
-                onChange={(e) => handleFieldChange('imageUrl', e.target.value)}
-              />
-            </div>
-            <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
-              <Upload className="h-4 w-4" aria-hidden="true" />
-              {uploadingCover ? 'Đang tải...' : 'Tải ảnh từ máy'}
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                disabled={uploadingCover}
-                onChange={(e) => handleCoverUpload(e.target.files?.[0])}
-              />
+        <div className="space-y-3 md:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor="recipe-imageUrl"
+              className="block text-sm font-medium text-stone-700 dark:text-slate-200"
+            >
+              Ảnh đại diện món ăn
             </label>
+            <span className="text-xs text-stone-500 dark:text-slate-400">
+              Định dạng: {acceptedLabels} • Tối đa {uploadPolicy.maxFileSizeMB}MB
+            </span>
           </div>
-          {form.imageUrl && (
-            <img
-              src={getImageUrl(form.imageUrl)}
-              alt="Xem trước ảnh món ăn"
-              onError={(e) => {
-                e.currentTarget.src = '/images/default-recipe.svg';
-              }}
-              className="h-44 w-full max-w-sm rounded-xl border border-stone-200 object-cover dark:border-slate-700"
+
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              if (!uploadingCover) setIsDragging(true);
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={handleDropCover}
+            className={`relative rounded-2xl border-2 border-dashed p-5 transition-colors ${
+              isDragging
+                ? 'border-brand-500 bg-brand-50/70 dark:border-brand-400 dark:bg-brand-950/30'
+                : uploadError
+                  ? 'border-red-300 bg-red-50/40 dark:border-red-800 dark:bg-red-950/20'
+                  : 'border-stone-300 bg-stone-50/60 hover:border-stone-400 dark:border-slate-700 dark:bg-slate-800/40 dark:hover:border-slate-600'
+            }`}
+          >
+            <input
+              ref={coverInputRef}
+              type="file"
+              accept={acceptAttr}
+              className="hidden"
+              disabled={uploadingCover}
+              onChange={(e) => handleCoverUpload(e.target.files?.[0])}
             />
+
+            {form.imageUrl ? (
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                <div className="relative h-40 w-full shrink-0 overflow-hidden rounded-xl border border-stone-200 bg-white sm:w-64 dark:border-slate-700 dark:bg-slate-900">
+                  <img
+                    src={getImageUrl(form.imageUrl)}
+                    alt="Xem trước ảnh món ăn"
+                    onError={(e) => {
+                      e.currentTarget.src = '/images/default-recipe.svg';
+                    }}
+                    className="h-full w-full object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleClearCover}
+                    aria-label="Xóa ảnh đại diện"
+                    className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-stone-900/70 text-white hover:bg-red-600"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="flex-1 space-y-2.5">
+                  {uploadedMeta ? (
+                    <div className="flex items-start gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold">{uploadedMeta.originalName}</p>
+                        <p>
+                          {[uploadedMeta.format, uploadedMeta.sizeFormatted]
+                            .filter(Boolean)
+                            .join(' • ')}{' '}
+                          — Đã kiểm tra hợp lệ trên server
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-stone-500 dark:text-slate-400">
+                      Kéo thả ảnh khác vào khung này hoặc nhấn nút bên dưới để thay đổi.
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={uploadingCover}
+                      onClick={() => coverInputRef.current?.click()}
+                    >
+                      <Upload className="h-4 w-4" aria-hidden="true" />
+                      {uploadingCover ? `Đang tải (${uploadProgress}%)...` : 'Đổi ảnh khác'}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={uploadingCover}
+                      onClick={handleClearCover}
+                    >
+                      Gỡ ảnh
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center gap-2 py-4 text-center">
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-100 text-brand-600 dark:bg-brand-950/60 dark:text-brand-400">
+                  <ImageIcon className="h-6 w-6" aria-hidden="true" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-stone-800 dark:text-slate-100">
+                    {isDragging
+                      ? 'Thả ảnh vào đây để tải lên'
+                      : 'Kéo thả ảnh món ăn vào đây hoặc chọn từ máy'}
+                  </p>
+                  <p className="mt-0.5 text-xs text-stone-500 dark:text-slate-400">
+                    Chấp nhận {acceptedLabels} • Dung lượng tối đa {uploadPolicy.maxFileSizeMB}MB
+                    (kiểm tra định dạng & chữ ký tệp ở server)
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mt-1"
+                  disabled={uploadingCover}
+                  onClick={() => coverInputRef.current?.click()}
+                >
+                  <Upload className="h-4 w-4" aria-hidden="true" />
+                  {uploadingCover ? `Đang tải (${uploadProgress}%)...` : 'Chọn ảnh từ máy'}
+                </Button>
+              </div>
+            )}
+
+            {uploadingCover && (
+              <div className="mt-4 space-y-1">
+                <div className="flex justify-between text-xs font-medium text-brand-700 dark:text-brand-300">
+                  <span>Đang tải ảnh và xác thực ở server...</span>
+                  <span>{uploadProgress}%</span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-stone-200 dark:bg-slate-700">
+                  <div
+                    className="h-full rounded-full bg-brand-600 transition-all duration-150"
+                    style={{ width: `${uploadProgress}%` }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {uploadError && (
+            <p
+              role="alert"
+              className="flex items-center gap-1.5 text-xs font-medium text-red-600 dark:text-red-400"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{uploadError}</span>
+            </p>
           )}
+
+          <Input
+            id="recipe-imageUrl"
+            name="imageUrl"
+            label="Hoặc dán URL ảnh"
+            placeholder="/images/pho-bo.svg hoặc https://..."
+            value={form.imageUrl}
+            onChange={(e) => {
+              setUploadedMeta(null);
+              handleFieldChange('imageUrl', e.target.value);
+            }}
+            error={errors.imageUrl}
+          />
         </div>
       </div>
 
@@ -288,6 +504,7 @@ const RecipeForm = ({
           }}
           errors={errors.stepItems || []}
           listError={errors.steps}
+          uploadPolicy={uploadPolicy}
         />
       </div>
 

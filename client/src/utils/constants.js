@@ -60,3 +60,13 @@ export const COMMON_UNITS = [
   'thìa canh',
   'thìa cà phê',
 ];
+
+export const IMAGE_UPLOAD_CONFIG = {
+  ALLOWED_MIME_TYPES: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
+  ALLOWED_EXTENSIONS: ['.jpg', '.jpeg', '.png', '.webp', '.gif'],
+  ALLOWED_LABELS: ['JPG', 'PNG', 'WEBP', 'GIF'],
+  ACCEPT_ATTR: 'image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif',
+  MAX_SIZE_MB: 5,
+  MAX_SIZE_BYTES: 5 * 1024 * 1024,
+  MAX_FILES: 5,
+};

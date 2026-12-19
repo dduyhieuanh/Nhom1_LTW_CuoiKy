@@ -71,5 +71,12 @@ export const getImageUrl = (url) => {
   return url;
 };
 
+export const formatFileSize = (bytes = 0) => {
+  const num = Number(bytes) || 0;
+  if (num < 1024) return `${num} B`;
+  if (num < 1024 * 1024) return `${(num / 1024).toFixed(1)} KB`;
+  return `${(num / (1024 * 1024)).toFixed(2)} MB`;
+};
+
 export const extractErrorMessage = (error, fallback = 'Đã xảy ra lỗi, vui lòng thử lại') =>
   error?.response?.data?.message || error?.message || fallback;

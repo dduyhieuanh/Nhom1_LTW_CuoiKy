@@ -1,5 +1,49 @@
+import { IMAGE_UPLOAD_CONFIG } from './constants';
+
 export const isValidEmail = (email = '') =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim());
+
+export const isValidImageUrl = (url = '') => {
+  const trimmed = String(url || '').trim();
+  if (!trimmed) return true;
+  return /^(\/images\/|\/uploads\/|https?:\/\/)/i.test(trimmed);
+};
+
+// Kiểm tra nhanh phía client để phản hồi UX ngay lập tức (server vẫn luôn kiểm tra lại nghiêm ngặt)
+export const validateImageFile = (file, config = {}) => {
+  if (!file) return 'Vui lòng chọn tệp ảnh';
+
+  const allowedMimeTypes = config.allowedMimeTypes || IMAGE_UPLOAD_CONFIG.ALLOWED_MIME_TYPES;
+  const allowedExtensions = config.allowedExtensions || IMAGE_UPLOAD_CONFIG.ALLOWED_EXTENSIONS;
+  const allowedLabels = config.allowedLabels || IMAGE_UPLOAD_CONFIG.ALLOWED_LABELS;
+  const maxFileSizeMB = config.maxFileSizeMB || IMAGE_UPLOAD_CONFIG.MAX_SIZE_MB;
+  const maxFileSizeBytes =
+    config.maxFileSizeBytes || Math.round(maxFileSizeMB * 1024 * 1024);
+
+  const labelsText = allowedLabels.join(', ');
+  const fileName = String(file.name || '').toLowerCase();
+  const dotIdx = fileName.lastIndexOf('.');
+  const ext = dotIdx >= 0 ? fileName.slice(dotIdx) : '';
+  const mime = String(file.type || '').toLowerCase();
+
+  if (!allowedMimeTypes.includes(mime)) {
+    return `Định dạng tệp không hợp lệ. Chỉ chấp nhận ảnh ${labelsText}`;
+  }
+
+  if (!ext || !allowedExtensions.includes(ext)) {
+    return `Phần mở rộng "${ext || '(không có)'}" không được hỗ trợ. Chỉ chấp nhận ${labelsText}`;
+  }
+
+  if (!file.size || file.size <= 0) {
+    return 'Tệp ảnh rỗng (0 byte), vui lòng chọn ảnh khác';
+  }
+
+  if (file.size > maxFileSizeBytes) {
+    return `Kích thước ảnh vượt quá giới hạn ${maxFileSizeMB}MB`;
+  }
+
+  return '';
+};
 
 export const validateLoginForm = ({ email, password }) => {
   const errors = {};
@@ -44,6 +88,9 @@ export const validateRecipeForm = (form) => {
   if (!form.category) {
     errors.category = 'Vui lòng chọn loại món';
   }
+  if (form.imageUrl && !isValidImageUrl(form.imageUrl)) {
+    errors.imageUrl = 'URL ảnh không hợp lệ (chỉ chấp nhận http/https hoặc ảnh tải lên)';
+  }
   const prep = Number(form.prepTime);
   if (form.prepTime === '' || Number.isNaN(prep) || prep < 0) {
     errors.prepTime = 'Thời gian chuẩn bị phải là số >= 0';
@@ -75,6 +122,9 @@ export const validateRecipeForm = (form) => {
   const stepErrors = form.steps.map((step) => {
     const rowErr = {};
     if (!step.instruction.trim()) rowErr.instruction = 'Nhập hướng dẫn bước làm';
+    if (step.imageUrl && !isValidImageUrl(step.imageUrl)) {
+      rowErr.imageUrl = 'URL ảnh không hợp lệ (http/https hoặc ảnh tải lên)';
+    }
     return rowErr;
   });
 

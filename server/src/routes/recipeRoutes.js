@@ -15,6 +15,13 @@ import { validateRequest } from '../middleware/validateMiddleware.js';
 
 const router = express.Router();
 
+const SAFE_IMAGE_URL_REGEX = /^(\/images\/|\/uploads\/|https?:\/\/)/i;
+
+const isSafeImageUrl = (value) => {
+  if (value === undefined || value === null || String(value).trim() === '') return true;
+  return SAFE_IMAGE_URL_REGEX.test(String(value).trim());
+};
+
 const recipeValidation = [
   body('title')
     .trim()
@@ -24,6 +31,10 @@ const recipeValidation = [
     .trim()
     .isLength({ min: 10, max: 600 })
     .withMessage('Mô tả ngắn phải từ 10 đến 600 ký tự'),
+  body('imageUrl')
+    .optional({ checkFalsy: true })
+    .custom(isSafeImageUrl)
+    .withMessage('Đường dẫn ảnh đại diện không hợp lệ (chỉ chấp nhận URL http/https hoặc ảnh đã tải lên)'),
   body('category').notEmpty().withMessage('Vui lòng chọn loại món'),
   body('prepTime')
     .isFloat({ min: 0, max: 1440 })
@@ -56,6 +67,10 @@ const recipeValidation = [
     .trim()
     .notEmpty()
     .withMessage('Nội dung bước làm không được để trống'),
+  body('steps.*.imageUrl')
+    .optional({ checkFalsy: true })
+    .custom(isSafeImageUrl)
+    .withMessage('Đường dẫn ảnh bước làm không hợp lệ (chỉ chấp nhận URL http/https hoặc ảnh đã tải lên)'),
 ];
 
 const reviewValidation = [

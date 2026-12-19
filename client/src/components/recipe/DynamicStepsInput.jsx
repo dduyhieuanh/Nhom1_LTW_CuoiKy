@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { Plus, Trash2, Upload } from 'lucide-react';
+import { Plus, Trash2, Upload, X, AlertCircle } from 'lucide-react';
 import Button from '../ui/Button';
 import Textarea from '../ui/Textarea';
 import Input from '../ui/Input';
 import { uploadService } from '../../services/uploadService';
+import { IMAGE_UPLOAD_CONFIG } from '../../utils/constants';
+import { validateImageFile } from '../../utils/validators';
 import { extractErrorMessage, getImageUrl } from '../../utils/formatters';
 import { useToast } from '../../context/ToastContext';
 
@@ -13,14 +15,34 @@ export const createEmptyStep = () => ({
   imageUrl: '',
 });
 
-const DynamicStepsInput = ({ items = [], onChange, errors = [], listError = '' }) => {
+const DynamicStepsInput = ({
+  items = [],
+  onChange,
+  errors = [],
+  listError = '',
+  uploadPolicy = {},
+}) => {
   const { showToast } = useToast();
   const [uploadingUid, setUploadingUid] = useState(null);
+  const [uploadProgressMap, setUploadProgressMap] = useState({});
+  const [stepUploadErrors, setStepUploadErrors] = useState({});
+
+  const acceptAttr = [
+    ...(uploadPolicy.allowedMimeTypes || IMAGE_UPLOAD_CONFIG.ALLOWED_MIME_TYPES),
+    ...(uploadPolicy.allowedExtensions || IMAGE_UPLOAD_CONFIG.ALLOWED_EXTENSIONS),
+  ].join(',');
+  const acceptedLabels = (uploadPolicy.allowedLabels || IMAGE_UPLOAD_CONFIG.ALLOWED_LABELS).join(
+    ', '
+  );
+  const maxMB = uploadPolicy.maxFileSizeMB || IMAGE_UPLOAD_CONFIG.MAX_SIZE_MB;
 
   const handleFieldChange = (uid, field, value) => {
     onChange(
       items.map((step) => (step._uid === uid ? { ...step, [field]: value } : step))
     );
+    if (field === 'imageUrl' && stepUploadErrors[uid]) {
+      setStepUploadErrors((prev) => ({ ...prev, [uid]: '' }));
+    }
   };
 
   const handleAdd = () => {
@@ -32,17 +54,36 @@ const DynamicStepsInput = ({ items = [], onChange, errors = [], listError = '' }
     onChange(items.filter((step) => step._uid !== uid));
   };
 
-  const handleUploadStepImage = async (uid, file) => {
+  const handleUploadStepImage = async (uid, inputEl) => {
+    const file = inputEl?.files?.[0];
     if (!file) return;
+
+    const validationError = validateImageFile(file, uploadPolicy);
+    if (validationError) {
+      setStepUploadErrors((prev) => ({ ...prev, [uid]: validationError }));
+      showToast(validationError, 'error');
+      inputEl.value = '';
+      return;
+    }
+
+    setStepUploadErrors((prev) => ({ ...prev, [uid]: '' }));
     setUploadingUid(uid);
+    setUploadProgressMap((prev) => ({ ...prev, [uid]: 0 }));
     try {
-      const res = await uploadService.uploadImage(file);
+      const res = await uploadService.uploadImage(file, {
+        onProgress: (percent) =>
+          setUploadProgressMap((prev) => ({ ...prev, [uid]: percent })),
+      });
       handleFieldChange(uid, 'imageUrl', res.data.url);
       showToast('Đã tải ảnh bước làm lên', 'success');
     } catch (err) {
-      showToast(extractErrorMessage(err), 'error');
+      const message = extractErrorMessage(err);
+      setStepUploadErrors((prev) => ({ ...prev, [uid]: message }));
+      showToast(message, 'error');
     } finally {
       setUploadingUid(null);
+      setUploadProgressMap((prev) => ({ ...prev, [uid]: 0 }));
+      if (inputEl) inputEl.value = '';
     }
   };
 
@@ -54,7 +95,7 @@ const DynamicStepsInput = ({ items = [], onChange, errors = [], listError = '' }
             Các bước thực hiện <span className="text-red-500">*</span>
           </h3>
           <p className="text-xs text-stone-500 dark:text-slate-400">
-            Mô tả từng bước cụ thể, có thể đính kèm ảnh minh họa (URL hoặc tải ảnh lên).
+            Mô tả từng bước cụ thể, có thể đính kèm ảnh ({acceptedLabels}, tối đa {maxMB}MB).
           </p>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={handleAdd}>
@@ -68,6 +109,9 @@ const DynamicStepsInput = ({ items = [], onChange, errors = [], listError = '' }
       <div className="space-y-4">
         {items.map((step, idx) => {
           const rowErr = errors[idx] || {};
+          const uploadErr = stepUploadErrors[step._uid];
+          const progress = uploadProgressMap[step._uid] || 0;
+          const isUploading = uploadingUid === step._uid;
           return (
             <div
               key={step._uid}
@@ -108,31 +152,54 @@ const DynamicStepsInput = ({ items = [], onChange, errors = [], listError = '' }
                     placeholder="/images/step-cook.svg hoặc https://..."
                     value={step.imageUrl || ''}
                     onChange={(e) => handleFieldChange(step._uid, 'imageUrl', e.target.value)}
+                    error={rowErr.imageUrl}
                   />
                 </div>
-                <label className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200">
+                <label
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 ${
+                    isUploading ? 'cursor-wait opacity-70' : 'cursor-pointer'
+                  }`}
+                >
                   <Upload className="h-4 w-4" aria-hidden="true" />
-                  {uploadingUid === step._uid ? 'Đang tải...' : 'Tải ảnh'}
+                  {isUploading ? `Đang tải (${progress}%)...` : 'Tải ảnh'}
                   <input
                     type="file"
-                    accept="image/*"
+                    accept={acceptAttr}
                     className="hidden"
-                    disabled={uploadingUid === step._uid}
-                    onChange={(e) => handleUploadStepImage(step._uid, e.target.files?.[0])}
+                    disabled={isUploading}
+                    onChange={(e) => handleUploadStepImage(step._uid, e.target)}
                   />
                 </label>
               </div>
 
+              {uploadErr && (
+                <p
+                  role="alert"
+                  className="mt-2 flex items-center gap-1.5 text-xs font-medium text-red-600 dark:text-red-400"
+                >
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{uploadErr}</span>
+                </p>
+              )}
+
               {step.imageUrl && (
-                <div className="mt-2.5">
+                <div className="relative mt-2.5 inline-block">
                   <img
                     src={getImageUrl(step.imageUrl)}
                     alt={`Minh họa bước ${idx + 1}`}
                     onError={(e) => {
                       e.currentTarget.style.display = 'none';
                     }}
-                    className="h-28 w-48 rounded-lg object-cover border border-stone-200 dark:border-slate-700"
+                    className="h-28 w-48 rounded-lg border border-stone-200 object-cover dark:border-slate-700"
                   />
+                  <button
+                    type="button"
+                    onClick={() => handleFieldChange(step._uid, 'imageUrl', '')}
+                    aria-label={`Xóa ảnh bước ${idx + 1}`}
+                    className="absolute right-1.5 top-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-stone-900/70 text-white hover:bg-red-600"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               )}
             </div>

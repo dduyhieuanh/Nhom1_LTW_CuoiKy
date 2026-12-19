@@ -7,6 +7,7 @@ import MealPlan from '../models/MealPlan.js';
 import AppError from '../utils/AppError.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { escapeRegex, normalizeText } from '../utils/normalize.js';
+import { removeLocalUploadByUrl } from '../middleware/uploadMiddleware.js';
 
 const parseIngredientsQuery = (raw) => {
   if (!raw || typeof raw !== 'string') return [];
@@ -512,12 +513,30 @@ export const deleteRecipe = asyncHandler(async (req, res, next) => {
     return next(new AppError('Bạn không có quyền xóa công thức này', 403));
   }
 
+  const candidateUploadUrls = [
+    recipe.imageUrl,
+    ...(Array.isArray(recipe.steps) ? recipe.steps.map((step) => step.imageUrl) : []),
+  ].filter((url) => typeof url === 'string' && url.startsWith('/uploads/'));
+  const uniqueUploadUrls = [...new Set(candidateUploadUrls)];
+
   await Promise.all([
     Review.deleteMany({ recipe: recipe._id }),
     Favorite.deleteMany({ recipe: recipe._id }),
     MealPlan.updateMany({}, { $pull: { slots: { recipe: recipe._id } } }),
     recipe.deleteOne(),
   ]);
+
+  // Dọn ảnh cục bộ không còn công thức nào tham chiếu
+  await Promise.all(
+    uniqueUploadUrls.map(async (url) => {
+      const stillUsed = await Recipe.exists({
+        $or: [{ imageUrl: url }, { 'steps.imageUrl': url }],
+      });
+      if (!stillUsed) {
+        await removeLocalUploadByUrl(url);
+      }
+    })
+  );
 
   return res.status(200).json({
     success: true,

@@ -57,8 +57,15 @@ if (process.env.NODE_ENV !== 'production') {
   app.use(morgan('dev'));
 }
 
-// Phục vụ ảnh tải lên
-app.use('/uploads', express.static(path.resolve(__dirname, '../uploads')));
+// Phục vụ ảnh tải lên (chặn liệt kê thư mục và tệp ẩn)
+app.use(
+  '/uploads',
+  express.static(path.resolve(__dirname, '../uploads'), {
+    index: false,
+    dotfiles: 'ignore',
+    maxAge: '7d',
+  })
+);
 
 app.get('/api/health', (_req, res) => {
   res.status(200).json({
